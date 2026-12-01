@@ -29,7 +29,7 @@ Assert.That(homePage.IsDisplayed(), Is.True, "The home screen should appear afte
 | Change how Android, iOS or BrowserStack sessions start | [DriverFactory.cs](src/MobileAutomation/Drivers/DriverFactory.cs) |
 | Set the platform, app, device, server or element timeout | [appsettings.json](tests/MobileAutomation.Tests/appsettings.json) |
 | See how settings and environment overrides are read | [TestSettingsLoader.cs](src/MobileAutomation/Configuration/TestSettingsLoader.cs) |
-| Perform a touch swipe between two screen coordinates | [TouchGestures.cs](src/MobileAutomation/Gestures/TouchGestures.cs) |
+| Perform touch gestures on Android and iOS | [TouchGestures.cs](src/MobileAutomation/Gestures/TouchGestures.cs) |
 | Change the files attached to a failed test | [FailureReport.cs](src/MobileAutomation/Reporting/FailureReport.cs) |
 | See the checks that run in GitHub Actions | [ci.yml](.github/workflows/ci.yml) |
 
@@ -79,6 +79,64 @@ Upload your app to BrowserStack App Automate and copy the `app_url` from the upl
 Run `dotnet test MobileAutomation.sln --filter "Category=Mobile"`. You can override the hub, project, build and session names with `BROWSERSTACK_HUB_URL`, `BROWSERSTACK_PROJECT_NAME`, `BROWSERSTACK_BUILD_NAME` and `BROWSERSTACK_SESSION_NAME`. The capture switches are `BROWSERSTACK_DEBUG`, `BROWSERSTACK_VIDEO` and `BROWSERSTACK_NETWORK_LOGS`. Each defaults to `true`.
 
 The loader reads JSON first, then .NET environment variables such as `BrowserStack__AccessKey`, then the corresponding nonempty `BROWSERSTACK_*` overrides. Existing settings files that use `BrowserStack.ServerUrl` are also supported.
+
+## Use mobile gestures
+
+Use a page object's `Click` action when you already have a locator for a regular button. Use `TouchGestures` for precise touch actions on either platform. Use `AndroidGestures` or `IosGestures` to call the device driver's native `mobile:` commands through `ExecuteScript`.
+
+| Gesture | W3C touch actions | Android ExecuteScript | iOS ExecuteScript |
+| --- | --- | --- | --- |
+| Tap, double tap, long press | `Tap`, `DoubleTap`, `LongPress` | `Tap`, `DoubleTap`, `LongPress` | `Tap`, `DoubleTap`, `LongPress` |
+| Swipe and scroll | `Swipe` between two points inside the scrollable area | `Swipe`, `Scroll`, `Fling` | `Swipe`, `Scroll`, `ScrollToElement` |
+| Drag and drop | `DragAndDrop` | `DragAndDrop` | `DragAndDrop` |
+| Zoom in and out | `Pinch` with two finger offsets | `PinchOpen`, `PinchClose` | `Pinch` with a scale |
+| Two-finger tap | `TwoFingerTap` | Use the W3C helper | `TwoFingerTap` |
+| Rotate | | | `Rotate` |
+
+### W3C touch actions on either platform
+
+```csharp
+using MobileAutomation.Gestures;
+
+// Driver is the active Appium session from BaseTest.
+var start = new ScreenPoint(150, 450);
+var end = new ScreenPoint(150, 200);
+TouchGestures.Swipe(Driver, start, end);
+TouchGestures.DoubleTap(Driver, new ScreenPoint(150, 200));
+TouchGestures.Pinch(Driver, new ScreenPoint(150, 250), startOffset: 25, endOffset: 75);
+```
+
+Here the swipe moves the finger up. In a typical vertical list, that reveals content farther down. Replace the example coordinates with points inside your app's visible gesture area.
+
+### ExecuteScript on Android or iOS
+
+```csharp
+using System.Drawing;
+using MobileAutomation.Gestures;
+using OpenQA.Selenium.Appium.Android;
+using OpenQA.Selenium.Appium.iOS;
+
+if (Driver is AndroidDriver androidDriver)
+{
+    var gestures = new AndroidGestures(androidDriver);
+    var content = new Rectangle(x: 30, y: 120, width: 240, height: 360);
+
+    gestures.Swipe(content, GestureDirection.Up);
+    bool canScrollMore = gestures.Scroll(content, GestureDirection.Down, fraction: 0.75);
+    gestures.PinchOpen(content);
+}
+else if (Driver is IOSDriver iosDriver)
+{
+    var gestures = new IosGestures(iosDriver);
+    gestures.Swipe(GestureDirection.Up);
+    gestures.Scroll(GestureDirection.Down);
+    gestures.Pinch(scale: 1.5, velocity: 1.2);
+}
+```
+
+Swipe direction describes finger movement. Scroll direction describes where to go in the content. Android's scroll and fling return whether the view can scroll farther. For iOS, check the resulting screen or element in the test. Keep Android rectangles away from system navigation edges. The Android wrapper sends hold durations in milliseconds, and the iOS wrapper sends them in seconds.
+
+See the [Android command reference](https://appium.github.io/appium-uiautomator2-driver/latest/reference/execute-methods/#gestures) and [iOS command reference](https://appium.github.io/appium-xcuitest-driver/latest/reference/execute-methods/#mobile-swipe) for driver-specific options. For older `TouchAction` examples, use the W3C helper on Appium 2 or later. See the [Appium migration guide](https://appium.io/docs/en/latest/guides/migrating-1-to-2/#protocol-changes).
 
 ## Add a screen and a test
 
